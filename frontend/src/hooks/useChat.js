@@ -1,75 +1,80 @@
 import { useState, useRef, useCallback, useEffect } from "react"
-import { sendMessage, checkHealth } from "../services/api"
+import { sendMessage, checkHealth, SessionExpiredError } from "../services/api"
 
-export function useChat() {
-    const [messages,   setMessages]   = useState([])
-    const [input,      setInput]      = useState("")
-    const [typing,     setTyping]     = useState(false)
+const GREETING =
+    "Hi there. I'm the GMU Resource Assistant. Ask me anything about campus resources " +
+    "like financial aid, housing, health services, careers, transcripts, and more."
+
+function timeNow() {
+    return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+}
+
+export function useChat({ onSessionExpired } = {}) {
+    const [messages, setMessages] = useState([])
+    const [input, setInput] = useState("")
+    const [typing, setTyping] = useState(false)
     const [ragEnabled, setRagEnabled] = useState(false)
-    const [charCount,  setCharCount]  = useState(0)
-    const bottomRef     = useRef(null)
-    const greetingShown = useRef(false)
+    const bottomRef = useRef(null)
+    const greeted = useRef(false)
 
-    const addMessage = useCallback((role, data) => {
-        setMessages(prev => [...prev, {
-            role,
-            text:     typeof data === "string" ? data : data.response,
-            link:     typeof data === "object"  ? data.link     : null,
-            ragUsed:  typeof data === "object"  ? data.rag_used : false,
-            time:     new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-        }])
+    const addMessage = useCallback((role, text, link = null, ragUsed = false) => {
+        setMessages(prev => [...prev, { role, text, link, ragUsed, time: timeNow() }])
     }, [])
 
-    const doSend = useCallback(async (text) => {
-        const msg = (text || input).trim()
-        if (!msg || typing) return
-        if (!text) {
-            addMessage("user", msg)
-            setInput("")
-            setCharCount(0)
-        }
+    async function doSend(text) {
+        const message = (text || input).trim()
+        if (!message || typing) return
+
+        addMessage("user", message)
+        if (!text) setInput("")
+
         setTyping(true)
         try {
-            const data = await sendMessage(msg)
-            addMessage("bot", data)
+            const data = await sendMessage(message)
+            addMessage("bot", data.response, data.link, data.rag_used)
         } catch (err) {
+            if (err instanceof SessionExpiredError) {
+                onSessionExpired?.()
+                return
+            }
             addMessage("bot", "Connection error. Please try again.")
+        } finally {
+            setTyping(false)
         }
-        setTyping(false)
-    }, [input, typing, addMessage])
+    }
 
-    const handleInput = useCallback((e) => {
-        const val = e.target.value
-        setInput(val)
-        setCharCount(val.length)
+    function handleInput(e) {
+        setInput(e.target.value)
         e.target.style.height = "auto"
         e.target.style.height = Math.min(e.target.scrollHeight, 120) + "px"
-    }, [])
+    }
 
-    const handleKey = useCallback((e) => {
+    function handleKey(e) {
         if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault()
             doSend()
         }
-    }, [doSend])
+    }
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: "smooth" })
     }, [messages, typing])
 
+    // StrictMode runs effects twice in dev
     useEffect(() => {
-        if (greetingShown.current) return
-        greetingShown.current = true
-        checkHealth().then(h => setRagEnabled(h.rag_enabled)).catch(() => {})
-        addMessage("bot", {
-            response: "Hi there! 👋 I am the GMU Resource Assistant. Ask me anything about campus resources like financial aid, housing, health services, careers, transcripts, and more!",
-            link: null, rag_used: false
-        })
+        if (greeted.current) return
+        greeted.current = true
+
+        addMessage("bot", GREETING)
+        checkHealth()
+            .then(health => setRagEnabled(health.rag_enabled))
+            .catch(() => {})
     }, [addMessage])
 
     return {
         messages, input, typing, ragEnabled,
-        charCount, bottomRef,
-        doSend, handleInput, handleKey
+        charCount: input.length,
+        bottomRef,
+        doSend, handleInput, handleKey,
     }
 }

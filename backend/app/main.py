@@ -32,7 +32,13 @@ app.add_middleware(
 
 app.include_router(chat_router)
 app.include_router(stats_router)
-app.include_router(auth_router) 
+app.include_router(auth_router)
+
+@app.on_event("startup")
+def create_database_tables():
+    from app.database import Base, engine
+    import app.models  # ensure SQLAlchemy registers the User table
+    Base.metadata.create_all(bind=engine)
 
 @app.get("/")
 async def health():

@@ -9,7 +9,11 @@ from passlib.context import CryptContext
 # .env lives at the project root, this file is 3 folders deeper
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
-JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_SECRET = os.environ.get("JWT_SECRET")
+if not JWT_SECRET:
+    if os.environ.get("ENVIRONMENT", "development") == "production":
+        raise RuntimeError("JWT_SECRET must be set in production")
+    JWT_SECRET = "development-only-secret-change-before-production"
 ALGORITHM = "HS256"
 TOKEN_EXPIRY_HOURS = 24
 

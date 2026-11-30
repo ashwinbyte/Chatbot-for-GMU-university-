@@ -1,33 +1,66 @@
+import { getToken, clearToken } from "./auth"
 
+const API_URL = import.meta.env.VITE_API_URL || ""
 
-const BASE_URL = import.meta.env.VITE_API_URL || "";
+export class SessionExpiredError extends Error {}
 
+async function request(path, options = {}) {
+    const headers = { "Content-Type": "application/json" }
 
-export async function sendMessage(message) {
-  const res = await fetch(`${BASE_URL}/chat`, {
-    method:  "POST",
-    headers: { "Content-Type": "application/json" },
-    body:    JSON.stringify({ message }),
-  });
+    const token = getToken()
+    if (token) {
+        headers.Authorization = "Bearer " + token
+    }
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Server error ${res.status}`);
-  }
+    const res = await fetch(API_URL + path, { ...options, headers })
 
-  return res.json();
+    // login returns 401 for a bad password too, so only treat it as expired if we sent a token
+    if (res.status === 401 && token) {
+        clearToken()
+        throw new SessionExpiredError("Session expired, please sign in again")
+    }
+
+    if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        throw new Error(errorMessage(data, res.status))
+    }
+
+    return res.json()
 }
 
+function errorMessage(data, status) {
+    if (!data || !data.detail) {
+        return `Something went wrong (${status})`
+    }
 
-export async function getStats() {
-  const res = await fetch(`${BASE_URL}/stats`);
-  if (!res.ok) throw new Error("Failed to load stats");
-  return res.json();
+    // pydantic validation errors come back as a list
+    if (Array.isArray(data.detail)) {
+        return data.detail[0].msg
+    }
+
+    return data.detail
 }
 
+function post(path, body) {
+    return request(path, { method: "POST", body: JSON.stringify(body) })
+}
 
-export async function checkHealth() {
-  const res = await fetch(`${BASE_URL}/`);
-  if (!res.ok) throw new Error("Backend offline");
-  return res.json();
+export function sendMessage(message) {
+    return post("/chat", { message })
+}
+
+export function login(email, password) {
+    return post("/auth/login", { email, password })
+}
+
+export function register(email, password) {
+    return post("/auth/register", { email, password })
+}
+
+export function getStats() {
+    return request("/stats")
+}
+
+export function checkHealth() {
+    return request("/")
 }

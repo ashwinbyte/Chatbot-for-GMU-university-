@@ -1,7 +1,4 @@
-"""
-rag.py — RAG engine for GMU Chatbot v3
-PRIMARY → Groq LLaMA 3.3 (14,400 free requests/day)
-"""
+
 
 from __future__ import annotations
 import os
@@ -25,7 +22,7 @@ RAG_ENABLED  = bool(_groq_key and GROQ_AVAILABLE)
 if RAG_ENABLED:
     try:
         _groq_client = Groq(api_key=_groq_key)
-        print("RAG enabled — Groq LLaMA 3.3 — 14,400 requests/day free")
+        print("RAG enabled: Groq gpt-oss-120b")
     except Exception as e:
         RAG_ENABLED = False
         print(f" Groq setup failed: {e}")

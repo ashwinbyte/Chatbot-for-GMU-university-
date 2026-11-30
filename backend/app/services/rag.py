@@ -101,7 +101,7 @@ def conversational_fallback(user_query: str, database: list) -> str | None:
 
     scraped_context = ""
     try:
-        from src.embeddings import find_similar_chunks, is_vector_db_ready
+        from app.services.embeddings import find_similar_chunks, is_vector_db_ready
         if is_vector_db_ready():
             chunks = find_similar_chunks(user_query, n_results=3)
             if chunks:
@@ -126,7 +126,7 @@ Answer:"""
     return _call_llm(prompt)
 
 
-async def semantic_rag_response(user_query: str, database: list) -> dict:
+async def semantic_rag_response(user_query: str, database: list, history: list[dict] | None = None) -> dict:
     if not RAG_ENABLED:
         return {"response": None}
 
@@ -135,7 +135,7 @@ async def semantic_rag_response(user_query: str, database: list) -> dict:
     detected_link   = None
 
     try:
-        from src.embeddings import find_similar_chunks, is_vector_db_ready
+        from app.services.embeddings import find_similar_chunks, is_vector_db_ready
         if is_vector_db_ready():
             chunks = find_similar_chunks(user_query, n_results=5)
             if chunks:
@@ -171,6 +171,13 @@ async def semantic_rag_response(user_query: str, database: list) -> dict:
     else:
         scraped_context = "No specific content found. Use your general GMU knowledge."
 
+    conversation_history = ""
+    if history:
+        conversation_history = "\n".join([
+            f"{item['role'].capitalize()}: {item['content']}"
+            for item in history[-10:]
+        ])
+
     resource_list = "\n".join([
         f"- {e['intent']}: {e.get('description', '')} → {e.get('link', '')}"
         for e in database
@@ -186,7 +193,11 @@ AVAILABLE GMU RESOURCES:
 RELEVANT CONTENT FROM GMU WEBSITES:
 {scraped_context}
 
+CONVERSATION HISTORY:
+{conversation_history if conversation_history else "No previous messages."}
+
 INSTRUCTIONS:
+- Use the conversation history to resolve follow-up questions and pronouns
 - Answer using the relevant content above as your primary source
 - If content does not fully answer use your general GMU knowledge
 - Always mention the most relevant resource link

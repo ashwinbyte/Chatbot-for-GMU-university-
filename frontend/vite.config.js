@@ -10,6 +10,7 @@ export default defineConfig({
       // So React on 5173 can call FastAPI on 8000 without CORS issues in dev
       "/chat":  "http://localhost:8000",
       "/stats": "http://localhost:8000",
+      "/auth": "http://localhost:8000",
     },
   },
 });
