@@ -1,63 +1,53 @@
-from __future__ import annotations
+import logging
 import os
-from pathlib import Path
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv()
-except ImportError:
-    pass
-
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routes.chat  import router as chat_router
-from app.routes.stats import router as stats_router
 from app.routes.auth import router as auth_router
+from app.routes.chat import router as chat_router
+from app.routes.stats import router as stats_router
+
+load_dotenv()
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO"),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+
+# comma-separated, e.g. "https://gmu-chatbot.vercel.app,http://localhost:5173"
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
+]
 
 app = FastAPI(
-    title       = "GMU Resource Chatbot API",
-    description = "AI-powered chatbot for GMU students using pure semantic RAG.",
-    version     = "3.0.0",
-    docs_url    = "/docs",
-    redoc_url   = "/redoc",
+    title="GMU Resource Chatbot API",
+    description="Answers questions about GMU campus resources using RAG.",
+    version="1.0.0",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
+app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(stats_router)
-app.include_router(auth_router)
 
-@app.on_event("startup")
-def create_database_tables():
-    from app.database import Base, engine
-    import app.models  # ensure SQLAlchemy registers the User table
-    Base.metadata.create_all(bind=engine)
 
 @app.get("/")
-async def health():
-    from app.services.rag        import is_rag_enabled
+def health():
+    # imported here so the server starts without loading the vector store
     from app.services.embeddings import is_vector_db_ready
-    return {
-        "status":       "online",
-        "version":      "3.0.0",
-        "architecture": "pure semantic RAG — Groq LLaMA 3.3",
-        "rag_enabled":  is_rag_enabled(),
-        "vector_db":    is_vector_db_ready(),
-    }
+    from app.services.rag import is_rag_enabled
 
-if __name__ == "__main__":
-    import uvicorn
-    port = int(os.environ.get("PORT", 8000))
-    print(f"\n{'='*50}")
-    print(f"  GMU Resource Chatbot v3.0")
-    print(f"  Running on: http://localhost:{port}")
-    print(f"  API docs:   http://localhost:{port}/docs")
-    print(f"{'='*50}\n")
-    uvicorn.run("app.main:app", host="0.0.0.0", port=port, reload=True)
+    return {
+        "status": "online",
+        "rag_enabled": is_rag_enabled(),
+        "vector_db": is_vector_db_ready(),
+    }
