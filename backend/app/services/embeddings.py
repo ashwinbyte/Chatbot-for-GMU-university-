@@ -5,7 +5,7 @@ from pathlib import Path
 # Try importing vector DB libraries
 try:
     import chromadb
-    from sentence_transformers import SentenceTransformer
+    from fastembed import TextEmbedding
     EMBEDDINGS_AVAILABLE = True
 except ImportError:
     EMBEDDINGS_AVAILABLE = False
@@ -13,7 +13,7 @@ except ImportError:
 SCRAPED_DIR  = Path("scraped_content")
 CHROMA_DIR   = Path("data/chroma_db")
 COLLECTION   = "gmu_resources"
-MODEL_NAME   = "all-MiniLM-L6-v2"   # small, fast, free model
+MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 SIMILARITY_THRESHOLD = 0.2         # minimum similarity to return a result
 
 # Lazy initialization — load model only when first needed 
@@ -26,9 +26,11 @@ def _get_model():
     global _model
     if _model is None and EMBEDDINGS_AVAILABLE:
         print("Loading embedding model (first time only)...")
-        _model = SentenceTransformer(MODEL_NAME)
+        _model = TextEmbedding(MODEL_NAME)
     return _model
 
+def _embed(text):
+    return next(_get_model().embed([text])).tolist()
 
 def _get_collection():
     global _client, _collection
@@ -88,7 +90,7 @@ def setup_vector_database() -> bool:
                     continue
 
                 # Convert chunk text to a 384-dimensional vector
-                vector = model.encode(chunk).tolist()
+                vector = _embed(chunk)
 
                 # Store in ChromaDB with metadata
                 collection.add(
@@ -134,7 +136,7 @@ def find_similar_chunks(query: str, n_results: int = 5) -> list:
         return []
 
     try:
-        query_vector = model.encode(query).tolist()
+        query_vector = _embed(query)
 
         results = collection.query(
             query_embeddings=[query_vector],
